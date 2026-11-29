@@ -1,38 +1,47 @@
-from flask import request, jsonify
+"""
+Controller: UsuarioController
+
+Camada responsável por receber a requisição HTTP (via Flask `request`),
+repassar os dados para o Service correto e traduzir o resultado (ou a
+exceção de negócio levantada) em uma resposta HTTP/JSON.
+
+Nenhuma regra de negócio deve existir aqui — apenas orquestração entre
+a rota e o service.
+"""
+
+from flask import jsonify, request
+
 from services.usuario_service import UsuarioService
 
 
 class UsuarioController:
+
     @staticmethod
     def criar():
-        u = UsuarioService.criar_usuario(request.get_json(silent=True), request.usuario_atual)
-        return jsonify(mensagem='Usuário criado com sucesso', usuario=u.to_dict()), 201
+        dados = request.get_json(silent=True)
+        usuario = UsuarioService.criar_usuario(dados, request.usuario_atual)
+        return jsonify({
+            "mensagem": "Usuário criado com sucesso",
+            "usuario": usuario.to_dict(),
+        }), 201
 
     @staticmethod
     def listar():
-        return jsonify(UsuarioService.listar_usuarios(request.usuario_atual)), 200
+        usuarios = UsuarioService.listar_usuarios(request.usuario_atual)
+        return jsonify({
+            "usuarios": [usuario.to_dict() for usuario in usuarios]
+        }), 200
 
     @staticmethod
-    def atualizar(id_):
-        u = UsuarioService.atualizar_usuario(id_, request.get_json(silent=True), request.usuario_atual)
-        return jsonify(mensagem='Usuário atualizado com sucesso', usuario=u.to_dict()), 200
+    def atualizar(usuario_id: int):
+        dados = request.get_json(silent=True)
+        usuario = UsuarioService.atualizar_usuario(usuario_id, dados, request.usuario_atual)
+        return jsonify({
+            "mensagem": "Usuário atualizado com sucesso",
+            "usuario": usuario.to_dict(),
+        }), 200
 
     @staticmethod
-    def remover(id_):
-        UsuarioService.remover_usuario(id_, request.usuario_atual)
-        return jsonify(mensagem='Usuário removido com sucesso'), 200
-
-    @staticmethod
-    def resetar(id_):
-        UsuarioService.resetar_senha(id_, request.usuario_atual)
-        return jsonify(mensagem='Senha resetada para a senha padrão'), 200
-
-    @staticmethod
-    def associar_cursos(id_):
-        u = UsuarioService.associar_cursos(id_, request.get_json(silent=True), request.usuario_atual)
-        return jsonify(usuario=u.to_dict()), 200
-
-    @staticmethod
-    def associar_disciplinas(id_):
-        u = UsuarioService.associar_disciplinas(id_, request.get_json(silent=True), request.usuario_atual)
-        return jsonify(usuario=u.to_dict()), 200
+    def remover(usuario_id: int):
+        UsuarioService.remover_usuario(usuario_id, request.usuario_atual)
+        return jsonify({"mensagem": "Usuário removido com sucesso"}), 200

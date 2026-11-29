@@ -1,66 +1,77 @@
-"""API REST - TDE1, TDE2 e AV2. Factory Flask, SQLAlchemy e MVC."""
+"""
+Ponto de entrada da aplicação (TDE1 - Backend).
+
+API REST de autenticação e gestão de usuários (admin/autor), construída
+em Python + Flask, seguindo o padrão MVC com separação em:
+Models, Controllers, Services, Routes, Utils e Config.
+"""
+
 import os
+
 from flask import Flask, jsonify
-from sqlalchemy import event
-from werkzeug.exceptions import HTTPException
+
 from config import Config
 from models import db
-from models import usuario, curso, disciplina, questao, avaliacao, template
 from utils.exceptions import ErroApi
-from utils.jwt_utils import token_required
 from routes.auth_routes import auth_bp
 from routes.usuario_routes import usuario_bp
-from routes.curso_routes import curso_bp
-from routes.disciplina_routes import disciplina_bp
-from routes.questao_routes import questao_bp
-from routes.avaliacao_routes import avaliacao_bp
-from routes.template_routes import template_bp
 
 
 def create_app(config_class=Config):
-    app = Flask(__name__, static_folder=None)
+    app = Flask(__name__)
     app.config.from_object(config_class)
-    if not app.config.get('SQLALCHEMY_DATABASE_URI'):
-        raise RuntimeError('Configure DATABASE_URL no arquivo .env')
-    if not app.config.get('JWT_SECRET_KEY'):
-        raise RuntimeError('Configure JWT_SECRET_KEY no arquivo .env')
-    app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024
-    app.config['PROVIDE_AUTOMATIC_OPTIONS'] = False
-    db.init_app(app)
-    for bp in (auth_bp, usuario_bp, curso_bp, disciplina_bp, questao_bp, avaliacao_bp, template_bp):
-        app.register_blueprint(bp)
 
-    @app.get('/')
-    @token_required
+    db.init_app(app)
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(usuario_bp)
+
+    @app.route("/")
     def index():
-        return jsonify(mensagem='API de Gestão de Avaliações', versao='TDE2/AV2')
+        return jsonify({
+            "mensagem": "API TDE1 - Autenticação e gestão de usuários",
+            "endpoints": {
+                "login": "POST /login (público)",
+                "criar_usuario": "POST /usuarios (requer token de admin)",
+                "listar_usuarios": "GET /usuarios (requer token de admin)",
+                "atualizar_usuario": "PUT /usuarios/<id> (requer token do próprio usuário)",
+                "remover_usuario": "DELETE /usuarios/<id> (requer token de admin)",
+            },
+        }), 200
+
+    # ------------------------- Tratamento de erros -------------------------
 
     @app.errorhandler(ErroApi)
-    def tratar_erro_api(erro):
-        db.session.rollback()
-        return jsonify(erro=erro.mensagem), erro.status_code
+    def tratar_erro_api(erro: ErroApi):
+        """Converte qualquer exceção de negócio (Services) em resposta JSON."""
+        return jsonify({"erro": erro.mensagem}), erro.status_code
 
-    @app.errorhandler(HTTPException)
-    def erro_http(erro):
-        db.session.rollback()
-        return jsonify(erro=erro.name), erro.code
+    @app.errorhandler(400)
+    def erro_400(e):
+        return jsonify({"erro": "Requisição inválida"}), 400
+
+    @app.errorhandler(404)
+    def erro_404(e):
+        return jsonify({"erro": "Recurso não encontrado"}), 404
+
+    @app.errorhandler(405)
+    def erro_405(e):
+        return jsonify({"erro": "Método HTTP não permitido para esta rota"}), 405
 
     @app.errorhandler(500)
-    def erro_500(erro):
+    def erro_500(e):
         db.session.rollback()
-        return jsonify(erro='Erro interno do servidor'), 500
+        return jsonify({"erro": "Erro interno do servidor"}), 500
 
+    # Cria as tabelas automaticamente caso ainda não existam
     with app.app_context():
-        if db.engine.dialect.name == 'sqlite':
-            @event.listens_for(db.engine, 'connect')
-            def ativar_fk(conexao, _):
-                cursor = conexao.cursor()
-                cursor.execute('PRAGMA foreign_keys=ON')
-                cursor.close()
         db.create_all()
+
     return app
 
 
-if __name__ == '__main__':
-    app = create_app()
-    app.run(host='127.0.0.1', port=int(os.getenv('PORT', '5000')), debug=app.config['DEBUG'])
+app = create_app()
+
+if __name__ == "__main__":
+    porta = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=porta, debug=app.config["DEBUG"])
